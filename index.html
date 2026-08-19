@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>สถิติฟุตบอล</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="pitch-lines" aria-hidden="true"></div>
+
+  <div class="page">
+
+    <header class="hero">
+      <p class="eyebrow">MATCH LOG</p>
+      <h1>บันทึกสถิติฟุตบอล</h1>
+      <p class="subtitle">เก็บสถิติทุกนัดที่เตะกับเพื่อน — ประตู แอสซิสต์ และผลงานของแต่ละคน</p>
+    </header>
+
+    <section class="card form-card">
+      <div class="card-head">
+        <span class="card-tag">01</span>
+        <h2>บันทึกนัดใหม่</h2>
+      </div>
+
+      <form id="matchForm">
+        <div class="field-grid">
+          <label>
+            <span>วันที่</span>
+            <input type="date" id="date" required>
+          </label>
+
+          <label>
+            <span>ชื่อผู้เล่น</span>
+            <input type="text" id="player" placeholder="เช่น ต้น" required>
+          </label>
+
+          <label>
+            <span>ทีม</span>
+            <input type="text" id="team" placeholder="เช่น ทีมเหลือง" required>
+          </label>
+
+          <label>
+            <span>ประตู</span>
+            <input type="number" id="goals" min="0" value="0" required>
+          </label>
+
+          <label>
+            <span>แอสซิสต์</span>
+            <input type="number" id="assists" min="0" value="0" required>
+          </label>
+        </div>
+
+        <button type="submit">บันทึกข้อมูล</button>
+      </form>
+    </section>
+
+    <section class="card table-card">
+      <div class="card-head">
+        <span class="card-tag">02</span>
+        <h2>ข้อมูลที่บันทึกไว้</h2>
+      </div>
+
+      <div class="table-scroll">
+        <table id="matchTable">
+          <thead>
+            <tr>
+              <th>วันที่</th>
+              <th>ผู้เล่น</th>
+              <th>ทีม</th>
+              <th>ประตู</th>
+              <th>แอสซิสต์</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="matchTableBody">
+            <!-- แถวข้อมูลจะถูกเพิ่มด้วย JS ตรงนี้ -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card summary-card">
+      <div class="card-head">
+        <span class="card-tag">03</span>
+        <h2>สรุปสถิติ</h2>
+      </div>
+
+      <div id="summary"></div>
+    </section>
+
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>
