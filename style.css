@@ -209,6 +209,19 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* ---------- Error message ---------- */
+
+.error-msg {
+  display: none;
+  background: rgba(225, 84, 75, 0.1);
+  border: 1px solid var(--red-dim);
+  color: var(--red);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+
 /* ---------- Table ---------- */
 
 .table-scroll {

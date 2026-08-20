@@ -35,9 +35,39 @@ const matchesCol = collection(db, "matches");
 const form = document.getElementById("matchForm");
 const tableBody = document.getElementById("matchTableBody");
 const summaryDiv = document.getElementById("summary");
+const submitBtn = form.querySelector('button[type="submit"]');
 
 // เก็บข้อมูลล่าสุดที่ sync มาจาก Firestore ไว้ใช้คำนวณสรุปสถิติ
 let matches = [];
+
+// ป้องกันไม่ให้ข้อความที่ผู้เล่นพิมพ์ (เช่น ชื่อ, ทีม) ไปทำลาย HTML ของตาราง
+// เช่น ถ้ามีคนพิมพ์ชื่อว่า <b>ต้น</b> ก็จะโชว์เป็นตัวหนังสือธรรมดา ไม่ใช่โค้ด HTML จริง
+function escapeHtml(str) {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+// แสดงข้อความแจ้งเตือนเล็กๆ เวลาบันทึก/ลบข้อมูลไม่สำเร็จ
+function showError(message) {
+  let box = document.getElementById("errorBox");
+  if (!box) {
+    box = document.createElement("p");
+    box.id = "errorBox";
+    box.className = "error-msg";
+    form.insertAdjacentElement("beforebegin", box);
+  }
+  box.textContent = message;
+  box.style.display = "block";
+}
+
+function clearError() {
+  const box = document.getElementById("errorBox");
+  if (box) box.style.display = "none";
+}
 
 // ---------- 3. ฟังก์ชันวาดตารางใหม่ทั้งหมด ----------
 function renderTable() {
@@ -46,11 +76,11 @@ function renderTable() {
   matches.forEach((match) => {
     const row = document.createElement("tr");
     row.innerHTML = `
-      <td>${match.date}</td>
-      <td>${match.player}</td>
-      <td>${match.team}</td>
-      <td>${match.goals}</td>
-      <td>${match.assists}</td>
+      <td>${escapeHtml(match.date)}</td>
+      <td>${escapeHtml(match.player)}</td>
+      <td>${escapeHtml(match.team)}</td>
+      <td>${Number(match.goals) || 0}</td>
+      <td>${Number(match.assists) || 0}</td>
       <td><button class="delete-btn" data-id="${match.id}">ลบ</button></td>
     `;
     tableBody.appendChild(row);
@@ -59,8 +89,17 @@ function renderTable() {
   // ผูกปุ่มลบทีหลัง (ต้องทำหลังสร้างแถวเสร็จ)
   document.querySelectorAll(".delete-btn").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
-      const id = e.target.dataset.id;
-      await deleteDoc(doc(db, "matches", id)); // ลบที่ Firestore -> ทุกคนเห็นการลบทันที
+      const target = e.target;
+      const id = target.dataset.id;
+      target.disabled = true; // กันกดซ้ำระหว่างรอลบ
+      try {
+        await deleteDoc(doc(db, "matches", id)); // ลบที่ Firestore -> ทุกคนเห็นการลบทันที
+        clearError();
+      } catch (err) {
+        console.error("ลบข้อมูลไม่สำเร็จ:", err);
+        showError("ลบข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง (เช็คอินเทอร์เน็ต หรือ Firestore rules)");
+        target.disabled = false;
+      }
     });
   });
 }
@@ -121,14 +160,23 @@ function renderSummary() {
 // ทุกครั้งที่มีใครบันทึก/ลบข้อมูล ฟังก์ชันนี้จะทำงานอัตโนมัติ
 // แล้ววาดตาราง + สรุปสถิติใหม่ให้ทุกคนที่เปิดหน้านี้อยู่
 const matchesQuery = query(matchesCol, orderBy("date"));
-onSnapshot(matchesQuery, (snapshot) => {
-  matches = snapshot.docs.map((docSnap) => ({
-    id: docSnap.id,
-    ...docSnap.data(),
-  }));
-  renderTable();
-  renderSummary();
-});
+onSnapshot(
+  matchesQuery,
+  (snapshot) => {
+    matches = snapshot.docs.map((docSnap) => ({
+      id: docSnap.id,
+      ...docSnap.data(),
+    }));
+    clearError();
+    renderTable();
+    renderSummary();
+  },
+  (err) => {
+    // เกิดตอนเชื่อมต่อ Firestore ไม่ได้ เช่น internet หลุด หรือ security rules ไม่อนุญาต
+    console.error("Firestore sync error:", err);
+    showError("โหลดข้อมูลไม่สำเร็จ — เช็คอินเทอร์เน็ตหรือ Firestore rules ใน Firebase Console");
+  }
+);
 
 // ---------- 6. เมื่อกด submit ฟอร์ม ----------
 form.addEventListener("submit", async (e) => {
@@ -136,13 +184,35 @@ form.addEventListener("submit", async (e) => {
 
   const newMatch = {
     date: document.getElementById("date").value,
-    player: document.getElementById("player").value,
-    team: document.getElementById("team").value,
+    player: document.getElementById("player").value.trim(),
+    team: document.getElementById("team").value.trim(),
     goals: Number(document.getElementById("goals").value),
     assists: Number(document.getElementById("assists").value),
   };
 
-  await addDoc(matchesCol, newMatch); // ส่งขึ้น Firestore -> ทุกคนเห็นทันทีผ่าน onSnapshot ด้านบน
+  // กันข้อมูลเพี้ยน: ชื่อผู้เล่น/ทีมว่าง หรือค่าติดลบที่หลุดผ่าน min="0" มา (เช่น วางข้อความ)
+  if (!newMatch.player || !newMatch.team) {
+    showError("กรุณากรอกชื่อผู้เล่นและทีมให้ครบ");
+    return;
+  }
+  if (newMatch.goals < 0 || newMatch.assists < 0 || Number.isNaN(newMatch.goals) || Number.isNaN(newMatch.assists)) {
+    showError("ประตูและแอสซิสต์ต้องเป็นจำนวนเต็มไม่ติดลบ");
+    return;
+  }
 
-  form.reset(); // เคลียร์ฟอร์มให้กรอกนัดต่อไปได้
+  submitBtn.disabled = true; // กันกดบันทึกซ้ำระหว่างรอ
+  const originalLabel = submitBtn.textContent;
+  submitBtn.textContent = "กำลังบันทึก...";
+
+  try {
+    await addDoc(matchesCol, newMatch); // ส่งขึ้น Firestore -> ทุกคนเห็นทันทีผ่าน onSnapshot ด้านบน
+    clearError();
+    form.reset(); // เคลียร์ฟอร์มให้กรอกนัดต่อไปได้
+  } catch (err) {
+    console.error("บันทึกข้อมูลไม่สำเร็จ:", err);
+    showError("บันทึกข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง (เช็คอินเทอร์เน็ต หรือ Firestore rules)");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = originalLabel;
+  }
 });
